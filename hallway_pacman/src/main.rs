@@ -44,11 +44,11 @@ struct Game {
 
 impl Game {
     fn new(ctx: &mut Context) -> GameResult<Self> {
-        let pacman_image = Image::from_path(ctx, "../assets/pacman.png")?;
-        let ghost_red_image = Image::from_path(ctx, "./assets/ghost_red.png")?;
-        let ghost_scared_image = Image::from_path(ctx, "./assets/ghost_scared.png")?;
-        let pellet_image = Image::from_path(ctx, "./assets/pellet.png")?;
-        let power_pellet_image = Image::from_path(ctx, "./assets/power_pellet.png")?;
+        let pacman_image = Image::from_path(ctx, "/pacman.png")?;
+        let ghost_red_image = Image::from_path(ctx, "/ghost_red.png")?;
+        let ghost_scared_image = Image::from_path(ctx, "/ghost_scared.png")?;
+        let pellet_image = Image::from_path(ctx, "/pellet.png")?;
+        let power_pellet_image = Image::from_path(ctx, "/power_pellet.png")?;
 
         let mut game = Self {
             pacman_x: 0.0,
@@ -325,7 +325,7 @@ fn main() -> GameResult {
 
     // Resolve ../assets relative to the directory cargo run is launched from.
     let assets_dir = std::env::current_dir()?
-        .join("../assets")
+        .join("./assets")
         .canonicalize()?;
 
     let (mut ctx, event_loop) = ContextBuilder::new("hallway_pacman", "example")
