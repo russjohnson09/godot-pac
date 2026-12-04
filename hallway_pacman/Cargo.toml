@@ -2,10 +2,15 @@
 name = "hallway_pacman"
 version = "0.1.0"
 edition = "2021"
-build = "build.rs"
+#build = "build.rs"
 
 [dependencies]
 ggez = "0.9"
-
-[build-dependencies]
 image = { version = "0.25", default-features = false, features = ["png"] }
+
+[[bin]]
+name = "init_assets"
+path = "bin/init_assets.rs"
+
+#[build-dependencies]
+#image = { version = "0.25", default-features = false, features = ["png"] }

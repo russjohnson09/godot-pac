@@ -1,6 +1,6 @@
 
 
-PACMAN but as a 1-D hallway written in rust using ggez.
+PACMAN but as a 1-D hallway written in rust using ggez. Any scripts used to generate game assets should also stay in rust unless there is some justifiable reason to use something else.
 
 Single hallway, single ghost.
 
