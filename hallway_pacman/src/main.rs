@@ -1,235 +1,234 @@
 use ggez::{
     event::{self, EventHandler},
     glam::Vec2,
-    graphics::{self, Color, DrawMode, DrawParam, Mesh, Rect, Text},
+    graphics::{self, Canvas, Color, DrawParam, Image, Rect, Text},
     input::keyboard::KeyCode,
     Context, ContextBuilder, GameResult,
 };
-use std::time::Duration;
 
 const MAP: &str = "r............p.....*";
 const CELL: f32 = 36.0;
-const HEIGHT: f32 = 180.0;
-const STEP_TIME: f32 = 0.16;
-const POWER_TIME: f32 = 5.0;
+const HALL_Y: f32 = 110.0;
+const WINDOW_H: f32 = 180.0;
+const PAC_SPEED: f32 = 115.0;
+const GHOST_SPEED: f32 = 55.0;
+const POWER_SECS: f32 = 5.0;
+const ANIM_SECS: f32 = 0.15;
 
 struct Game {
-    pacman: usize,
-    ghost: usize,
-    pellets: Vec<bool>,
-    power_pellet: Option<usize>,
-    frightened_for: f32,
-    step_timer: f32,
+    pac_x: f32,
+    ghost_x: f32,
+    direction: f32,
+    pellets: Vec<f32>,
+    power_x: Option<f32>,
+    frightened: f32,
+    animation: f32,
+    frame: usize,
     game_over: bool,
     won: bool,
+    pac_image: Image,
+    ghost_image: Image,
+    pellet_image: Image,
+    power_image: Image,
 }
 
 impl Game {
-    fn new() -> Self {
-        let chars: Vec<char> = MAP.chars().collect();
-        let pacman = chars.iter().position(|&c| c == 'p').unwrap();
-        let ghost = chars.iter().position(|&c| c == 'r').unwrap();
-        let power_pellet = chars.iter().position(|&c| c == '*');
+    fn new(ctx: &mut Context) -> GameResult<Self> {
+        let pac_image = Image::from_bytes(
+            ctx, include_bytes!(concat!(env!("OUT_DIR"), "/pacman.png"))
+        )?;
+        let ghost_image = Image::from_bytes(
+            ctx, include_bytes!(concat!(env!("OUT_DIR"), "/ghost.png"))
+        )?;
+        let pellet_image = Image::from_bytes(
+            ctx, include_bytes!(concat!(env!("OUT_DIR"), "/pellet.png"))
+        )?;
+        let power_image = Image::from_bytes(
+            ctx, include_bytes!(concat!(env!("OUT_DIR"), "/power.png"))
+        )?;
 
-        Self {
-            pacman,
-            ghost,
-            pellets: chars.iter().map(|&c| c == '.').collect(),
-            power_pellet,
-            frightened_for: 0.0,
-            step_timer: 0.0,
+        let mut game = Self {
+            pac_x: 0.0,
+            ghost_x: 0.0,
+            direction: 0.0,
+            pellets: Vec::new(),
+            power_x: None,
+            frightened: 0.0,
+            animation: 0.0,
+            frame: 0,
             game_over: false,
             won: false,
-        }
+            pac_image,
+            ghost_image,
+            pellet_image,
+            power_image,
+        };
+        game.reset();
+        Ok(game)
     }
 
-    fn restart(&mut self) {
-        *self = Self::new();
-    }
-
-    fn move_one_step(&mut self, direction: i32) {
-        let next = self.pacman as i32 + direction;
-        if next < 0 || next >= MAP.len() as i32 {
-            return;
-        }
-
-        self.pacman = next as usize;
-        self.pellets[self.pacman] = false;
-
-        if self.power_pellet == Some(self.pacman) {
-            self.power_pellet = None;
-            self.frightened_for = POWER_TIME;
-        }
-
-        self.check_collision();
-        self.won = !self.pellets.iter().any(|&pellet| pellet)
-            && self.power_pellet.is_none();
-        if self.won {
-            self.game_over = true;
-        }
+    fn reset(&mut self) {
+        let chars: Vec<char> = MAP.chars().collect();
+        self.pac_x = chars.iter().position(|&c| c == 'p').unwrap() as f32 * CELL;
+        self.ghost_x = chars.iter().position(|&c| c == 'r').unwrap() as f32 * CELL;
+        self.pellets = chars.iter().enumerate()
+            .filter(|(_, c)| **c == '.')
+            .map(|(i, _)| i as f32 * CELL)
+            .collect();
+        self.power_x = chars.iter().position(|&c| c == '*').map(|i| i as f32 * CELL);
+        self.direction = 0.0;
+        self.frightened = 0.0;
+        self.animation = 0.0;
+        self.frame = 0;
+        self.game_over = false;
+        self.won = false;
     }
 
     fn check_collision(&mut self) {
-        if self.pacman == self.ghost {
-            if self.frightened_for > 0.0 {
-                self.ghost = MAP.chars().position(|c| c == 'r').unwrap();
-                self.frightened_for = 0.0;
+        if (self.pac_x - self.ghost_x).abs() < 20.0 {
+            if self.frightened > 0.0 {
+                self.ghost_x = MAP.chars().position(|c| c == 'r').unwrap() as f32 * CELL;
+                self.frightened = 0.0;
             } else {
                 self.game_over = true;
             }
         }
+    }
+
+    fn draw_sprite(
+        canvas: &mut Canvas,
+        image: &Image,
+        x: f32,
+        y: f32,
+        frame: usize,
+        frames: usize,
+    ) {
+        let source = Rect::new(
+            frame as f32 / frames as f32,
+            0.0,
+            1.0 / frames as f32,
+            1.0,
+        );
+        canvas.draw(
+            image,
+            DrawParam::default()
+                .src(source)
+                .dest(Vec2::new(x - 16.0, y - 16.0)),
+        );
     }
 }
 
 impl EventHandler for Game {
     fn update(&mut self, ctx: &mut Context) -> GameResult {
         if ctx.keyboard.is_key_pressed(KeyCode::R) {
-            self.restart();
+            self.reset();
         }
-
         if self.game_over {
             return Ok(());
         }
 
         let dt = ctx.time.delta().as_secs_f32();
-        self.frightened_for = (self.frightened_for - dt).max(0.0);
-        self.step_timer += dt;
 
-        if self.step_timer >= STEP_TIME {
-            self.step_timer = 0.0;
+        // Holding an arrow sets direction. With neither held, keep moving.
+        if ctx.keyboard.is_key_pressed(KeyCode::Left) {
+            self.direction = -1.0;
+        } else if ctx.keyboard.is_key_pressed(KeyCode::Right) {
+            self.direction = 1.0;
+        }
 
-            let direction = if ctx.keyboard.is_key_pressed(KeyCode::Right)
-                || ctx.keyboard.is_key_pressed(KeyCode::D)
-            {
-                1
-            } else if ctx.keyboard.is_key_pressed(KeyCode::Left)
-                || ctx.keyboard.is_key_pressed(KeyCode::A)
-            {
-                -1
-            } else {
-                0
-            };
+        let old_x = self.pac_x;
+        let max_x = (MAP.len() - 1) as f32 * CELL;
+        self.pac_x = (self.pac_x + self.direction * PAC_SPEED * dt).clamp(0.0, max_x);
 
-            if direction != 0 {
-                self.move_one_step(direction);
+        if (self.pac_x - old_x).abs() > 0.0 {
+            self.animation += dt;
+            if self.animation >= ANIM_SECS {
+                self.animation = 0.0;
+                self.frame = 1 - self.frame;
             }
+        }
 
-            if !self.game_over {
-                if self.frightened_for > 0.0 {
-                    // While frightened, the ghost moves away from Pac-Man.
-                    if self.ghost < self.pacman && self.ghost > 0 {
-                        self.ghost -= 1;
-                    } else if self.ghost > self.pacman && self.ghost + 1 < MAP.len() {
-                        self.ghost += 1;
-                    }
-                } else if self.ghost < self.pacman {
-                    self.ghost += 1;
-                } else if self.ghost > self.pacman {
-                    self.ghost -= 1;
-                }
+        self.pellets.retain(|&x| (x - self.pac_x).abs() > 13.0);
 
-                self.check_collision();
-            }
+        if self.power_x.is_some_and(|x| (x - self.pac_x).abs() <= 15.0) {
+            self.power_x = None;
+            self.frightened = POWER_SECS;
+        }
+
+        self.frightened = (self.frightened - dt).max(0.0);
+
+        let ghost_direction = if self.frightened > 0.0 {
+            if self.ghost_x < self.pac_x { -1.0 } else { 1.0 }
+        } else {
+            if self.ghost_x < self.pac_x { 1.0 } else { -1.0 }
+        };
+        self.ghost_x = (self.ghost_x + ghost_direction * GHOST_SPEED * dt)
+            .clamp(0.0, max_x);
+
+        self.check_collision();
+        self.won = self.pellets.is_empty() && self.power_x.is_none();
+        if self.won {
+            self.game_over = true;
         }
 
         Ok(())
     }
 
     fn draw(&mut self, ctx: &mut Context) -> GameResult {
-        let mut canvas = graphics::Canvas::from_frame(ctx, Color::from_rgb(18, 18, 30));
-        let chars: Vec<char> = MAP.chars().collect();
+        let mut canvas = graphics::Canvas::from_frame(ctx, Color::from_rgb(15, 15, 28));
+        let width = MAP.len() as f32 * CELL;
 
-        for (i, &tile) in chars.iter().enumerate() {
-            let x = i as f32 * CELL + CELL / 2.0;
-            let y = HEIGHT / 2.0;
+        let hallway = graphics::Mesh::new_line(
+            ctx,
+            &[Vec2::new(0.0, HALL_Y + 16.0), Vec2::new(width, HALL_Y + 16.0)],
+            4.0,
+            Color::from_rgb(75, 75, 105),
+        )?;
+        canvas.draw(&hallway, DrawParam::default());
 
-            if self.pellets[i] {
-                let pellet = Mesh::new_circle(
-                    ctx,
-                    DrawMode::fill(),
-                    Vec2::new(x, y),
-                    4.0,
-                    0.5,
-                    Color::from_rgb(255, 230, 170),
-                )?;
-                canvas.draw(&pellet, DrawParam::default());
-            }
-
-            if self.power_pellet == Some(i) {
-                let power = Mesh::new_circle(
-                    ctx,
-                    DrawMode::fill(),
-                    Vec2::new(x, y),
-                    8.0,
-                    0.5,
-                    Color::from_rgb(255, 230, 170),
-                )?;
-                canvas.draw(&power, DrawParam::default());
-            }
-
-            if tile != '.' && tile != '*' {
-                let wall = Mesh::new_rectangle(
-                    ctx,
-                    DrawMode::fill(),
-                    Rect::new(i as f32 * CELL, y - 3.0, CELL, 6.0),
-                    Color::from_rgb(65, 65, 90),
-                )?;
-                canvas.draw(&wall, DrawParam::default());
-            }
+        for &x in &self.pellets {
+            Self::draw_sprite(&mut canvas, &self.pellet_image, x, HALL_Y, 0, 1);
+        }
+        if let Some(x) = self.power_x {
+            Self::draw_sprite(&mut canvas, &self.power_image, x, HALL_Y, 0, 1);
         }
 
-        let ghost_color = if self.frightened_for > 0.0 {
-            Color::from_rgb(70, 100, 255)
+        // Tint the ghost blue while frightened.
+        let ghost_source = Rect::new(0.0, 0.0, 0.5, 1.0);
+        let ghost_color = if self.frightened > 0.0 {
+            Color::from_rgb(100, 120, 255)
         } else {
-            Color::from_rgb(240, 60, 60)
-        };
-
-        let ghost = Mesh::new_circle(
-            ctx,
-            DrawMode::fill(),
-            Vec2::new(self.ghost as f32 * CELL + CELL / 2.0, HEIGHT / 2.0),
-            13.0,
-            0.5,
-            ghost_color,
-        )?;
-        canvas.draw(&ghost, DrawParam::default());
-
-        let pacman = Mesh::new_circle(
-            ctx,
-            DrawMode::fill(),
-            Vec2::new(self.pacman as f32 * CELL + CELL / 2.0, HEIGHT / 2.0),
-            13.0,
-            0.5,
-            Color::from_rgb(255, 220, 0),
-        )?;
-        canvas.draw(&pacman, DrawParam::default());
-
-        let status = if self.won {
-            "You win! Press R to restart"
-        } else if self.game_over {
-            "Caught! Press R to restart"
-        } else {
-            "Move: ←/→ or A/D    Power pellet frightens the ghost"
+            Color::WHITE
         };
         canvas.draw(
-            &Text::new(status),
-            DrawParam::default().dest(Vec2::new(12.0, 20.0)),
+            &self.ghost_image,
+            DrawParam::default()
+                .src(ghost_source)
+                .dest(Vec2::new(self.ghost_x - 16.0, HALL_Y - 16.0))
+                .color(ghost_color),
         );
 
+        Self::draw_sprite(&mut canvas, &self.pac_image, self.pac_x, HALL_Y, self.frame, 2);
+
+        let message = if self.won {
+            "You win!  Press R to restart"
+        } else if self.game_over {
+            "Caught!  Press R to restart"
+        } else {
+            "Left / Right: move    R: restart"
+        };
+        canvas.draw(&Text::new(message), DrawParam::default().dest(Vec2::new(12.0, 24.0)));
         canvas.finish(ctx)
     }
 }
 
 fn main() -> GameResult {
     let width = MAP.len() as f32 * CELL;
-    let (ctx, event_loop) = ContextBuilder::new("hallway_pacman", "you")
+    let (mut ctx, event_loop) = ContextBuilder::new("hallway_pacman", "example")
         .window_setup(ggez::conf::WindowSetup::default().title("1-D Pac-Man"))
-        .window_mode(
-            ggez::conf::WindowMode::default()
-                .dimensions(width, HEIGHT)
-                .resizable(false),
-        )
+        .window_mode(ggez::conf::WindowMode::default().dimensions(width, WINDOW_H))
         .build()?;
 
-    event::run(ctx, event_loop, Game::new())
+    let game = Game::new(&mut ctx)?;
+    event::run(ctx, event_loop, game)
 }
