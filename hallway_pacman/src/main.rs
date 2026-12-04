@@ -144,7 +144,7 @@ impl Game {
     ) {
         let frame_width = 1.0 / frame_count as f32;
         let source = Rect::new(frame as f32 * frame_width, 0.0, frame_width, 1.0);
-        let x_scale = if horizontal_flip { -0.5 } else { 0.5 };
+        let x_scale = if horizontal_flip { -1.0 } else { 1.0 };
 
         canvas.draw(
             image,
