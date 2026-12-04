@@ -12,7 +12,9 @@ p = pacman start
 . = pellet
 * = power pellet
 
-There should be a build script for the pacman, pellet, and power pellet sprites used in the game. The pellet and power pellet are simple one frame sprite sheets, but the red ghost and pacman should have two frames of animation.
+There should be a bin script to initialize placeholder red ghost, scared ghost, pacman, pellet, and power pellet sprites used in the game that are placed in the ../assets directory. The ghost should have a facing direction indicated his looking direction which can be changed using a horizontal flip. The pacman sprite should be centered so that his facing direction can be adjusted using horizontal flips and rotation for up and down.
+
+The pellet and power pellet are simple one frame sprite sheets, but the red ghost and pacman should have two frames of animation. The red ghost moves its tendrils / leg like appendages and pacman opens and closes his mouth.
 
 
 # Controls and Movement
