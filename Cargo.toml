@@ -1,3 +1,4 @@
 [workspace]
-members = ["app", "tetris_core", "tetris_godot"]
+#members = ["ggez_app", "pacman_core", "pacman_godot"]
+members = ["hallway_pacman"]
 resolver = "2"
